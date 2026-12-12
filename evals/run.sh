@@ -6,6 +6,8 @@ label=${1:?label}; plugin=$(cd "${2:?plugin dir}" && pwd); runs=${3:-2}
 if [ $# -ge 3 ]; then shift 3; else shift $#; fi
 tasks=${*:-$(cd "$evals/tasks" && ls)}
 model=${MODEL:-opus}; budget=${BUDGET:-20}
+# A reused label would overwrite earlier runs' files while summary.tsv keeps their rows.
+[ -e "$evals/results/$label" ] && { echo "results/$label exists; pick a new label" >&2; exit 1; }
 claude auth status 2>/dev/null | jq -e .loggedIn >/dev/null || { echo "claude CLI is not logged in; run: claude auth login" >&2; exit 1; }
 out="$evals/results/$label"; mkdir -p "$out"
 summary="$out/summary.tsv"
