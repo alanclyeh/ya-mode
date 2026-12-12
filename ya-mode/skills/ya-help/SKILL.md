@@ -83,6 +83,7 @@ The default answer is `/ya-mode`, which runs most of the others when its steps n
 | Turn their own working habits into a personal mode skill | [`/automate-me`](../automate-me/SKILL.md) |
 | Turn what a finished task taught into skill edits | [`/reflect`](../reflect/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/correct`](../correct/SKILL.md) |
+| Turn agent instructions into lints and tests, and prove by a blind ablation eval which remaining text earns its place | [`/codify`](../codify/SKILL.md) |
 | Find their way around ya | `/ya-help` |
 
 If a skill directory next to this one is missing from the table, read its frontmatter and route by its description.
