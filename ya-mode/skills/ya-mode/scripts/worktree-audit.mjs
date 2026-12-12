@@ -7,10 +7,8 @@
 //
 //   node worktree-audit.mjs [repo-path] [transcripts-path ...]
 //
-// Without a transcripts path it scans every runtime's transcripts directory
-// that exists: Claude Code's projects under $CLAUDE_CONFIG_DIR, Codex's sessions
-// and archived_sessions under $CODEX_HOME, and Pi's sessions and pstack subagent
-// sessions under $PI_CODING_AGENT_DIR (defaults: ~/.claude, ~/.codex, ~/.pi/agent).
+// Without a transcripts path it scans Claude Code's projects directory under
+// $CLAUDE_CONFIG_DIR (default ~/.claude).
 //
 // Every probe yields a Fact, { known: true, value } or { known: false }. A hold
 // bucket needs only its own fact; `safe` needs every fact known.
@@ -84,20 +82,8 @@ export function parseWorktrees(output) {
   return worktrees;
 }
 
-export function defaultTranscriptRoots({ env = process.env, home = homedir(), stat = statSync } = {}) {
-  const claude = join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "projects");
-  const codex = env.CODEX_HOME || join(home, ".codex");
-  const piAgent = env.PI_CODING_AGENT_DIR || join(home, ".pi", "agent");
-  const copilot = join(env.COPILOT_HOME || join(home, ".copilot"), "session-state");
-  const found = [claude, join(codex, "sessions"), join(codex, "archived_sessions"),
-    join(piAgent, "sessions"), join(piAgent, "pstack"), copilot].filter((root) => {
-      try {
-        return stat(root, { throwIfNoEntry: false }) !== undefined;
-      } catch (error) {
-        return !["ENOENT", "ENOTDIR"].includes(error.code);
-      }
-    });
-  return found.length ? found : [claude];
+export function defaultTranscriptRoot(env = process.env, home = homedir()) {
+  return join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "projects");
 }
 
 // APFS inode numbers pass 2^53, where two of them read as one number.
@@ -403,7 +389,7 @@ function main(argv) {
     console.error("not in a git repo; pass a repo path");
     return 1;
   }
-  const transcripts = transcriptsArgs.length ? transcriptsArgs : defaultTranscriptRoots();
+  const transcripts = transcriptsArgs.length ? transcriptsArgs : [defaultTranscriptRoot()];
   process.stdout.write(audit({ repo: repo.value, transcripts }));
   return 0;
 }
