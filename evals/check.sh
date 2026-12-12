@@ -7,6 +7,9 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 for task_dir in "$evals"/tasks/*/; do
   task=$(basename "$task_dir"); kind=$(cat "$task_dir/kind")
+  case $kind in bug|feature|refactor) r=ok ;; *) r=bad ;; esac
+  [ -s "$task_dir/prompt.md" ] || r=bad
+  check "$task: has a prompt.md and a kind of bug, feature or refactor" $r "kind '$kind'"
 
   make_project "$tmp/$task-fixture" "$task"
   set -- $(run_tests "$tmp/$task-fixture" $(add_hidden "$task" "$tmp/$task-fixture"))
