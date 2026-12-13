@@ -14,6 +14,10 @@ missing=$(for f in "$root"/skills/*/scripts/*.mjs "$root"/skills/*/scripts/*.sh;
 [ -z "$missing" ] && r=ok || r=bad
 check "every skill script has a test in tests/scripts${missing:+ (missing: $missing)}" $r
 
+untriggered=$(git -C "$root/.." grep -nE '(#|//|/[*]) ?(shortcut|ponytail):' | grep -vE '(shortcut|ponytail): *[^,]+, *[^ ]' | cut -d: -f1,2 | tr '\n' ' ')
+[ -z "$untriggered" ] && r=ok || r=bad
+check "every shortcut: marker names a ceiling and an upgrade trigger${untriggered:+ (missing: $untriggered)}" $r
+
 v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$root/.claude-plugin/plugin.json")
 docs="$root/../docs"
 [ -f "$docs/code-flow-v$v.svg" ] && [ -f "$docs/code-flow-v$v.png" ] && grep -q "^Version: $v," "$docs/code-flow.md" && r=ok || r=bad
