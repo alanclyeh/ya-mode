@@ -247,7 +247,13 @@ function remoteState(path, branch, head) {
   const sha = git(path, "for-each-ref", "--format=%(objectname)", `refs/remotes/origin/${branch}`);
   if (!sha) return "no-remote";
   if (sha === head) return "pushed";
-  return `ahead${git(path, "rev-list", "--count", `origin/${branch}..HEAD`)}`;
+  return remoteLabel(git(path, "rev-list", "--left-right", "--count", `origin/${branch}...HEAD`));
+}
+
+// `--left-right --count A...B` prints "<behind>\t<ahead>"; a branch can be both.
+export function remoteLabel(counts) {
+  const [behind, ahead] = counts.split(/\s+/).map(Number);
+  return [ahead > 0 && `ahead${ahead}`, behind > 0 && `behind${behind}`].filter(Boolean).join(",") || "pushed";
 }
 
 export function duSize(output) {

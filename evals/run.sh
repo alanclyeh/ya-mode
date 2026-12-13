@@ -18,8 +18,13 @@ allowed='Read Edit Write Glob Grep Skill Agent TaskCreate TaskUpdate TaskList Ta
 
 run_one() {
   task=$1 i=$2 kind=$(cat "$evals/tasks/$1/kind")
-  dir=$(mktemp -d)/billing-kit; make_project "$dir" "$task" || return 1
   log="$out/$task-$i"
+  tmp=$(mktemp -d); dir=$tmp/billing-kit
+  # A run that never started still gets a row, so a failure cannot pass for a missing run.
+  make_project "$dir" "$task" || {
+    printf '%s\t%s\t%s\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\ttrue\n' "$task" "$kind" "$i" >> "$summary"
+    rm -rf "$tmp"; return 1
+  }
   prompt="/ya:ya-mode $(cat "$evals/tasks/$task/prompt.md")
 
 $tail"
@@ -34,9 +39,11 @@ $tail"
   files=$1 ins=$2 del=$3
   set -- $(run_tests "$dir"); suite_pass=$1 suite_fail=$2
   set -- $(run_tests "$dir" $(add_hidden "$task" "$dir")); acc_pass=$1 acc_fail=$2
-  meta=$(jq -r '[.total_cost_usd, (.duration_api_ms / 60000 | . * 10 | round / 10), .num_turns, .subagent_stats.spawned, (.permission_denials | length), .is_error] | @tsv' "$log.json" 2>/dev/null || printf 'NA\tNA\tNA\tNA\tNA\ttrue')
+  # -n with input fails on an empty file, which plain jq reads as success with no output.
+  meta=$(jq -rn 'input | [.total_cost_usd, (.duration_api_ms / 60000 | . * 10 | round / 10), .num_turns, .subagent_stats.spawned, (.permission_denials | length), .is_error] | @tsv' "$log.json" 2>/dev/null || printf 'NA\tNA\tNA\tNA\tNA\ttrue')
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$task" "$kind" "$i" "$acc_pass" "$acc_fail" \
     "$suite_pass" "$suite_fail" "$commits" "$dirty" "$files" "$ins" "$del" "$meta" >> "$summary"
+  rm -rf "$tmp" # the patch above keeps the run's changes
   echo "done $task #$i: accept $acc_pass/$((acc_pass + acc_fail)), $meta"
 }
 

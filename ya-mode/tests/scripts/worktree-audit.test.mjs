@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { classify, parseWorktrees } from "../../skills/ya-mode/scripts/worktree-audit.mjs";
+import { classify, parseWorktrees, remoteLabel } from "../../skills/ya-mode/scripts/worktree-audit.mjs";
 
 const known = (value) => ({ known: true, value });
 const UNKNOWN = { known: false };
@@ -55,5 +55,13 @@ describe("parseWorktrees", () => {
       { path: "/b", prunable: false, locked: "" },
       { path: "/c", prunable: true, locked: "why\nnot" },
     ]);
+  });
+});
+
+describe("remoteLabel", () => {
+  test("names commits on either side, so a branch behind its remote does not read as ahead0", () => {
+    expect(remoteLabel("0\t2")).toBe("ahead2");
+    expect(remoteLabel("3\t0")).toBe("behind3");
+    expect(remoteLabel("3\t2")).toBe("ahead2,behind3");
   });
 });
