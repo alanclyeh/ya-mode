@@ -13,7 +13,6 @@ From `ya-mode/`:
 ```sh
 sh tests/check.sh                                  # links, banned names, a test per skill script, code-flow version
 bun test tests/scripts
-(cd skills/statechart/scripts && npm install && npm test)   # TLC tests skip unless TLA2TOOLS points at tla2tools.jar
 ```
 
 From the repo root:
