@@ -95,7 +95,7 @@ Read [the principles](references/principles.md) once at the start of a task, and
 
 ## Subagents
 
-**Use `subagent_type: "ya:ya-agent"` for any subagent you spawn inside a playbook step** (code-writing delegates, ad-hoc helpers), except the reviewers in **Review**. Plugin agents register under the plugin namespace. The bare name `ya-agent` errors. The chat that receives `/ya-mode` runs the playbook. Never spawn a `ya-agent` to run the playbook itself. Routed workflow skills (`how`, `why`, `interrogate`, `reflect`, `swarm`) set their own `subagent_type` for diverse-model review. Respect what the skill prescribes, don't override to `ya-agent`.
+**Use `subagent_type: "ya:ya-agent"` for any subagent you spawn inside a playbook step** (code-writing delegates, ad-hoc helpers), except the reviewers in **Review**. Plugin agents register under the plugin namespace. The bare name `ya-agent` errors. The chat that receives `/ya-mode` runs the playbook. Never spawn a `ya-agent` to run the playbook itself. Routed workflow skills (`how`, `why`, `reflect`, `swarm`) set their own `subagent_type` for diverse-model review. Respect what the skill prescribes, don't override to `ya-agent`.
 
 **Defaults for every `Agent` call.** `run_in_background: true` (a steer or resume of a running agent too, because a foreground call holds your turn while other reports wait), full tool access (do not pick a subagent_type that strips MCP), file pointers not inlined context, and the model and effort of its role in [Models](#models).
 
@@ -126,14 +126,12 @@ Comments follow the same rule as the reply. Write them clean as you go. Keep a c
 
 Open a todolist whose first items are the matched playbook's steps, copied in verbatim, before any task-specific todos. A step you choose not to do stays in the list with a one-line `skip: <reason>`. Match the task to a playbook below and open its full steps at `playbooks/<title>.md`, with the title in kebab case, hyphens kept and other punctuation dropped, unless the entry gives its file. Copy its steps in verbatim.
 
-Work the user steps away from to trust later routes to the **figure-it-out** skill even when a narrower playbook like Feature fits. Use **figure-it-out** whenever no bundled playbook fits. It designs a bespoke, rigorous playbook for the task.
+Work the user steps away from to trust later routes to the **Autonomous run** playbook even when a narrower playbook like Feature fits. When no bundled playbook fits, pick the closest one and adapt its steps, logging each change with the **show-me-your-work** skill.
 
 - **Investigation.** Read-only question: how does X work, why was Y built this way, are we sure about Z, should we do X or Y.
 - **Bug fix.** A reported defect to reproduce, root-cause, and fix with runtime evidence.
 - **Perf issue.** A measured slowness to trace and improve against a baseline.
 - **Hillclimb.** Sustained, scientific improvement of one metric against a target: loop hypotheses with before/after measurement, a decision log, and one commit per accepted win. Distinct from Perf issue, which is a one-off fix.
-- **Runtime forensics.** Diagnose a runtime symptom (leak, idle-CPU spin, glitch) from live instrumentation. The deliverable is a diagnosis, not a fix.
-- **Trace forensics.** Diagnose a captured profiling artifact (cpuprofile, trace, spindump, heap snapshot) handed to you after the fact. The deliverable is a diagnosis, not a fix.
 - **Feature.** New or changed behavior, built from a named data shape.
 - **Refactoring.** A behavior-preserving change to structure or shape (rename, extract, inline, dedupe, move).
 - **Prototype.** A throwaway sketch to make a design or behavioral decision cheaply, or to settle an empirical fork by observing it instead of asking the human ("prototype", "mock it up", "try this layout", "sketch it to decide").
@@ -161,6 +159,5 @@ Role defaults. A line in `ya-models.md` overrides a role, and `/setup-ya` writes
 - arena runners: `opus`, `sonnet`
 - arena cross-judge pool: `opus`, `sonnet`
 - architect runners: `opus`, `sonnet`
-- interrogate reviewers: `opus`, `sonnet`
 
 A value is a model name, with an optional effort as in `opus @high`. Pass the name as `model` and the level as `effort`. A list runs one subagent per entry. If the `Agent` tool rejects a model name, omit `model` so that subagent runs on the session's model, and tell the user.
