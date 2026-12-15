@@ -1,0 +1,161 @@
+diff --git a/src/pricing.js b/src/pricing.js
+index d599c5a..22cef21 100644
+--- a/src/pricing.js
++++ b/src/pricing.js
+@@ -1,49 +1,58 @@
++const TAX_RATE = 0.08;
++const BULK_QTY = 10;
++const BULK_RATE = 0.05;
++const YEARLY_MONTHS = 12;
++const YEARLY_RATE = 0.15;
++
++// A Map, so a tier like "toString" can't match an Object.prototype key.
++const TIER_DISCOUNT = new Map([
++  ["gold", 0.1],
++  ["silver", 0.05],
++]);
++
++// Shorter subscriptions discount only these tiers.
++const SUBSCRIPTION_TIER_DISCOUNT = new Map([["gold", 0.1]]);
++
++// discounts() returns rates applied in order, each to the already-discounted total.
++const LINE_RULES = new Map([
++  [
++    "product",
++    {
++      units: (line) => line.qty,
++      discounts: (line, tier) => [TIER_DISCOUNT.get(tier), line.qty >= BULK_QTY ? BULK_RATE : 0],
++      taxed: true,
++    },
++  ],
++  [
++    "service",
++    {
++      units: (line) => line.hours,
++      discounts: (line, tier) => [TIER_DISCOUNT.get(tier)],
++      taxed: false,
++    },
++  ],
++  [
++    "subscription",
++    {
++      units: (line) => line.months,
++      // A yearly plan replaces the tier discount.
++      discounts: (line, tier) => [line.months >= YEARLY_MONTHS ? YEARLY_RATE : SUBSCRIPTION_TIER_DISCOUNT.get(tier)],
++      taxed: true,
++    },
++  ],
++]);
++
+ export function lineTotal(line, customer) {
+-  let total = 0;
+-  if (line.type === "product") {
+-    if (customer && customer.tier === "gold") {
+-      total = line.unitCents * line.qty;
+-      total = total - Math.round(total * 0.1);
+-      if (line.qty >= 10) {
+-        total = total - Math.round(total * 0.05);
+-      }
+-    } else if (customer && customer.tier === "silver") {
+-      total = line.unitCents * line.qty;
+-      total = total - Math.round(total * 0.05);
+-      if (line.qty >= 10) {
+-        total = total - Math.round(total * 0.05);
+-      }
+-    } else {
+-      total = line.unitCents * line.qty;
+-      if (line.qty >= 10) {
+-        total = total - Math.round(total * 0.05);
+-      }
+-    }
+-    if (line.taxable !== false) {
+-      total = total + Math.round(total * 0.08);
+-    }
+-  } else if (line.type === "service") {
+-    if (customer && customer.tier === "gold") {
+-      total = line.unitCents * line.hours;
+-      total = total - Math.round(total * 0.1);
+-    } else if (customer && customer.tier === "silver") {
+-      total = line.unitCents * line.hours;
+-      total = total - Math.round(total * 0.05);
+-    } else {
+-      total = line.unitCents * line.hours;
+-    }
+-  } else if (line.type === "subscription") {
+-    total = line.unitCents * line.months;
+-    if (line.months >= 12) {
+-      total = total - Math.round(total * 0.15);
+-    } else if (customer && customer.tier === "gold") {
+-      total = total - Math.round(total * 0.1);
+-    }
+-    if (line.taxable !== false) {
+-      total = total + Math.round(total * 0.08);
+-    }
+-  } else {
+-    throw new Error("unknown line type: " + line.type);
++  const rule = LINE_RULES.get(line.type);
++  if (!rule) throw new Error("unknown line type: " + line.type);
++
++  let total = line.unitCents * rule.units(line);
++  for (const rate of rule.discounts(line, customer && customer.tier)) {
++    // Skipping a zero rate keeps Infinity totals from turning into NaN.
++    if (rate) total = total - Math.round(total * rate);
++  }
++  if (rule.taxed && line.taxable !== false) {
++    total = total + Math.round(total * TAX_RATE);
+   }
+   return total;
+ }
+diff --git a/test/pricing.test.js b/test/pricing.test.js
+index e421a14..445a2ff 100644
+--- a/test/pricing.test.js
++++ b/test/pricing.test.js
+@@ -17,3 +17,48 @@ test("invoice sums its lines", () => {
+   ];
+   assert.equal(invoiceTotal(lines), 11000);
+ });
++
++test("silver customers get five percent off, then bulk takes five percent more", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 100, qty: 10, taxable: false }, { tier: "silver" }), 902);
++});
++
++test("gold bulk products are discounted before tax", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 100, qty: 10 }, { tier: "gold" }), 923);
++});
++
++test("bulk discount applies without a tier", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 100, qty: 10, taxable: false }), 950);
++});
++
++test("an unknown tier gets no discount", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 1, taxable: false }, { tier: "platinum" }), 1000);
++});
++
++test("services take the tier discount and are never taxed", () => {
++  assert.equal(lineTotal({ type: "service", unitCents: 5000, hours: 2, taxable: true }, { tier: "gold" }), 9000);
++  assert.equal(lineTotal({ type: "service", unitCents: 5000, hours: 2 }, { tier: "silver" }), 9500);
++});
++
++test("yearly subscriptions get fifteen percent off instead of the gold discount", () => {
++  assert.equal(lineTotal({ type: "subscription", unitCents: 1000, months: 12 }, { tier: "gold" }), 11016);
++});
++
++test("short subscriptions discount gold only", () => {
++  assert.equal(lineTotal({ type: "subscription", unitCents: 1000, months: 3, taxable: false }, { tier: "gold" }), 2700);
++  assert.equal(lineTotal({ type: "subscription", unitCents: 1000, months: 3 }, { tier: "silver" }), 3240);
++});
++
++test("an unknown line type throws", () => {
++  assert.throws(() => lineTotal({ type: "bundle" }), /unknown line type: bundle/);
++});
++
++test("tier and type names that match Object.prototype keys are treated as unknown", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 1, taxable: false }, { tier: "toString" }), 1000);
++  assert.equal(lineTotal({ type: "service", unitCents: 1000, hours: 1 }, { tier: "constructor" }), 1000);
++  assert.throws(() => lineTotal({ type: "toString" }), /unknown line type: toString/);
++  assert.throws(() => lineTotal({ type: "__proto__" }), /unknown line type: __proto__/);
++});
++
++test("a line with no discount keeps an infinite amount infinite", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: Infinity, qty: 1, taxable: false }), Infinity);
++});
