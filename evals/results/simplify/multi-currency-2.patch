@@ -1,0 +1,485 @@
+diff --git a/README.md b/README.md
+index 116ba80..a2decd6 100644
+--- a/README.md
++++ b/README.md
+@@ -2,4 +2,16 @@
+ 
+ Invoice helpers for the shop backend: money parsing, CSV order import, discount codes, line pricing, quotes, shipping, receipts, statements, refunds, accounting export, and revenue reports.
+ 
+-All amounts are integer cents. Run the tests with `npm test`.
++All amounts are integers in the currency's minor unit: USD cents, JPY yen, KWD fils. Functions keep the `Cents` name for that unit.
++
++Every exported function takes an optional last `currency` argument: `"USD"` (the default), `"JPY"`, or `"KWD"`. Any other value throws. The currency sets:
++
++| Currency | Decimals | Display | Free shipping from | Shipping fee |
++|----------|----------|---------|--------------------|--------------|
++| USD | 2 | `$1,234.56` | 50.00 | 5.00 |
++| JPY | 0 | `¥1,234,567` | 7000 | 700 |
++| KWD | 3 | `KD 1,234.567` | 15.000 | 1.500 |
++
++Parsing an amount with more decimals than the currency allows throws, for example `"19.99"` in JPY. Text with no leading number, such as `"$5"`, throws.
++
++Run the tests with `npm test`.
+diff --git a/src/currency.js b/src/currency.js
+new file mode 100644
+index 0000000..3e2df6d
+--- /dev/null
++++ b/src/currency.js
+@@ -0,0 +1,11 @@
++// Amounts are integers in each currency's minor unit: USD cents, JPY yen, KWD fils.
++const CURRENCIES = {
++  USD: { decimals: 2, symbol: "$", freeShippingFrom: 5000, shippingFee: 500 },
++  JPY: { decimals: 0, symbol: "¥", freeShippingFrom: 7000, shippingFee: 700 },
++  KWD: { decimals: 3, symbol: "KD ", freeShippingFrom: 15000, shippingFee: 1500 },
++};
++
++export function currencyInfo(currency = "USD") {
++  if (!Object.hasOwn(CURRENCIES, currency)) throw new Error(`unsupported currency: ${currency}`);
++  return CURRENCIES[currency];
++}
+diff --git a/src/discount.js b/src/discount.js
+index bbae3e5..8433c68 100644
+--- a/src/discount.js
++++ b/src/discount.js
+@@ -1,18 +1,24 @@
++import { currencyInfo } from "./currency.js";
+ import { toCents } from "./money.js";
+ 
+ // "10%" is a percentage off, "4.35" is a fixed amount off.
+-export function parseDiscount(code) {
++export function parseDiscount(code, currency = "USD") {
++  currencyInfo(currency);
+   const text = code.trim();
+   if (text.endsWith("%")) {
+     const percent = Number(text.slice(0, -1));
+     if (!(percent > 0 && percent <= 100)) throw new Error(`bad discount: ${code}`);
+     return { kind: "percent", percent };
+   }
+-  if (Number.isNaN(parseFloat(text))) throw new Error(`bad discount: ${code}`);
+-  return { kind: "fixed", cents: toCents(text) };
++  try {
++    return { kind: "fixed", cents: toCents(text, currency) };
++  } catch (error) {
++    throw new Error(`bad discount: ${code}`, { cause: error });
++  }
+ }
+ 
+-export function applyDiscount(totalCents, discount) {
++export function applyDiscount(totalCents, discount, currency = "USD") {
++  currencyInfo(currency);
+   const off = discount.kind === "percent" ? Math.round((totalCents * discount.percent) / 100) : discount.cents;
+   return Math.max(0, totalCents - off);
+ }
+diff --git a/src/export.js b/src/export.js
+index 5224684..8785f8b 100644
+--- a/src/export.js
++++ b/src/export.js
+@@ -1,8 +1,9 @@
++import { currencyInfo } from "./currency.js";
++import { formatCents } from "./money.js";
++
+ // One "sku,amount" row per line for the accounting system.
+-export function toAccountingCsv(lines) {
+-  const rows = lines.map((line) => {
+-    const digits = String(line.unitCents * line.qty).padStart(3, "0");
+-    return `${line.sku},${digits.slice(0, -2)}.${digits.slice(-2)}`;
+-  });
++export function toAccountingCsv(lines, currency = "USD") {
++  currencyInfo(currency);
++  const rows = lines.map((line) => `${line.sku},${formatCents(line.unitCents * line.qty, currency)}`);
+   return ["sku,amount", ...rows].join("\n") + "\n";
+ }
+diff --git a/src/import.js b/src/import.js
+index ed9c4fe..8074987 100644
+--- a/src/import.js
++++ b/src/import.js
+@@ -1,16 +1,22 @@
++import { currencyInfo } from "./currency.js";
+ import { toCents } from "./money.js";
+ 
+ // Parses "sku,qty,price" rows, one order line per row, with a header row first.
+-export function parseOrderCsv(text) {
++export function parseOrderCsv(text, currency = "USD") {
++  currencyInfo(currency);
+   const rows = text.trim().split(/\r?\n/).slice(1);
+   return rows
+     .filter((row) => row.trim() !== "")
+     .map((row, i) => {
+       const [sku, qty, price] = row.split(",").map((cell) => cell.trim());
+       const quantity = Number(qty);
+-      if (!sku || !Number.isInteger(quantity) || quantity <= 0 || price === undefined || Number.isNaN(parseFloat(price))) {
++      if (!sku || !Number.isInteger(quantity) || quantity <= 0 || price === undefined) {
+         throw new Error(`bad order row ${i + 2}: ${row}`);
+       }
+-      return { sku, qty: quantity, unitCents: toCents(price) };
++      try {
++        return { sku, qty: quantity, unitCents: toCents(price, currency) };
++      } catch (error) {
++        throw new Error(`bad order row ${i + 2}: ${row}`, { cause: error });
++      }
+     });
+ }
+diff --git a/src/money.js b/src/money.js
+index 0fc432b..181f7bb 100644
+--- a/src/money.js
++++ b/src/money.js
+@@ -1,9 +1,27 @@
+-export function toCents(amount) {
+-  return Math.floor(parseFloat(amount) * 100);
++import { currencyInfo } from "./currency.js";
++
++// Reads the same leading number parseFloat would ("12abc" is 12, "1e3" is 1000), but shifts the
++// decimal digits as text so "19.99" is exactly 1999, never 1998.
++export function toCents(amount, currency = "USD") {
++  const { decimals } = currencyInfo(currency);
++  const match = /^\s*([+-]?)(?=\.?\d)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?/.exec(String(amount));
++  if (!match) throw new Error(`bad amount: ${amount}`);
++  const [, sign, whole, fraction = "", exponent = "0"] = match;
++  // Trailing zeros carry no precision, so "5.000" is fine in USD while "19.999" is not.
++  const digits = (whole + fraction).replace(/0+$/, "");
++  if (digits.replace(/^0+/, "") === "") return 0;
++  const point = whole.length + Number(exponent);
++  if (digits.length - point > decimals) throw new Error(`too many decimals for ${currency}: ${amount}`);
++  if (point > 20) throw new Error(`amount too large: ${amount}`);
++  const cents = Number(digits + "0".repeat(point + decimals - digits.length));
++  if (!Number.isSafeInteger(cents)) throw new Error(`amount too large: ${amount}`);
++  return sign === "-" && cents !== 0 ? -cents : cents;
+ }
+ 
+-export function formatCents(cents) {
++export function formatCents(cents, currency = "USD") {
++  const { decimals } = currencyInfo(currency);
+   const sign = cents < 0 ? "-" : "";
+-  const abs = Math.abs(cents);
+-  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
++  const digits = String(Math.abs(cents)).padStart(decimals + 1, "0");
++  if (decimals === 0) return `${sign}${digits}`;
++  return `${sign}${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
+ }
+diff --git a/src/pricing.js b/src/pricing.js
+index d599c5a..1728598 100644
+--- a/src/pricing.js
++++ b/src/pricing.js
+@@ -1,4 +1,7 @@
+-export function lineTotal(line, customer) {
++import { currencyInfo } from "./currency.js";
++
++export function lineTotal(line, customer, currency = "USD") {
++  currencyInfo(currency);
+   let total = 0;
+   if (line.type === "product") {
+     if (customer && customer.tier === "gold") {
+@@ -48,10 +51,11 @@ export function lineTotal(line, customer) {
+   return total;
+ }
+ 
+-export function invoiceTotal(lines, customer) {
++export function invoiceTotal(lines, customer, currency = "USD") {
++  currencyInfo(currency);
+   let sum = 0;
+   for (let i = 0; i < lines.length; i++) {
+-    sum = sum + lineTotal(lines[i], customer);
++    sum = sum + lineTotal(lines[i], customer, currency);
+   }
+   return sum;
+ }
+diff --git a/src/quote.js b/src/quote.js
+index dd17d6b..3fd97c2 100644
+--- a/src/quote.js
++++ b/src/quote.js
+@@ -1,8 +1,11 @@
++import { currencyInfo } from "./currency.js";
+ import { toCents } from "./money.js";
+ 
+-// Reads a sales quote such as "3 x 19.99".
+-export function parseQuote(text) {
+-  const match = /^\s*(\d+)\s*x\s*(\d+\.\d{2})\s*$/.exec(text);
++// Reads a sales quote such as "3 x 19.99"; the price carries exactly the currency's decimals.
++export function parseQuote(text, currency = "USD") {
++  const { decimals } = currencyInfo(currency);
++  const price = decimals === 0 ? "\\d+" : `\\d+\\.\\d{${decimals}}`;
++  const match = new RegExp(`^\\s*(\\d+)\\s*x\\s*(${price})\\s*$`).exec(text);
+   if (!match) throw new Error(`bad quote: ${text}`);
+-  return { qty: Number(match[1]), unitCents: toCents(match[2]) };
++  return { qty: Number(match[1]), unitCents: toCents(match[2], currency) };
+ }
+diff --git a/src/receipt.js b/src/receipt.js
+index e41aef5..eb2ea63 100644
+--- a/src/receipt.js
++++ b/src/receipt.js
+@@ -1,18 +1,10 @@
+ import { formatCents } from "./money.js";
+ 
+-// Receipts repeat the same few prices, so each one is formatted once.
+-const priceText = new Map();
+-
+-function price(cents) {
+-  if (!priceText.has(cents)) priceText.set(cents, formatCents(cents));
+-  return priceText.get(cents);
+-}
+-
+-export function receiptLine(line) {
+-  return `${line.sku.padEnd(8)} ${String(line.qty).padStart(3)} x ${price(line.unitCents).padStart(10)}`;
++export function receiptLine(line, currency = "USD") {
++  return `${line.sku.padEnd(8)} ${String(line.qty).padStart(3)} x ${formatCents(line.unitCents, currency).padStart(10)}`;
+ }
+ 
+-export function receipt(lines) {
++export function receipt(lines, currency = "USD") {
+   const total = lines.reduce((sum, line) => sum + line.unitCents * line.qty, 0);
+-  return [...lines.map((line) => receiptLine(line)), `TOTAL ${price(total)}`].join("\n");
++  return [...lines.map((line) => receiptLine(line, currency)), `TOTAL ${formatCents(total, currency)}`].join("\n");
+ }
+diff --git a/src/refund.js b/src/refund.js
+index 6dfd077..ef25a1c 100644
+--- a/src/refund.js
++++ b/src/refund.js
+@@ -1,6 +1,9 @@
+-export function refundNote(paidCents, usedDays, totalDays) {
++import { currencyInfo } from "./currency.js";
++
++export function refundNote(paidCents, usedDays, totalDays, currency = "USD") {
++  const { decimals } = currencyInfo(currency);
+   if (!(totalDays > 0) || usedDays < 0 || usedDays > totalDays) throw new Error("bad billing period");
+   const unused = totalDays - usedDays;
+   const refund = (paidCents * unused) / totalDays;
+-  return `Refund ${(refund / 100).toFixed(2)} for ${unused} unused days`;
++  return `Refund ${(refund / 10 ** decimals).toFixed(decimals)} for ${unused} unused days`;
+ }
+diff --git a/src/report.js b/src/report.js
+index 8d1527b..11c08b4 100644
+--- a/src/report.js
++++ b/src/report.js
+@@ -1,5 +1,9 @@
+-export function revenueSummary(invoices) {
++import { currencyInfo } from "./currency.js";
++
++export function revenueSummary(invoices, currency = "USD") {
++  const { decimals } = currencyInfo(currency);
+   const total = invoices.reduce((sum, invoice) => sum + invoice.totalCents, 0);
+   const average = invoices.length === 0 ? 0 : total / invoices.length;
+-  return { count: invoices.length, total: (total / 100).toFixed(2), average: (average / 100).toFixed(2) };
++  const shown = (cents) => (cents / 10 ** decimals).toFixed(decimals);
++  return { count: invoices.length, total: shown(total), average: shown(average) };
+ }
+diff --git a/src/shipping.js b/src/shipping.js
+index a18fd96..1233074 100644
+--- a/src/shipping.js
++++ b/src/shipping.js
+@@ -1,6 +1,6 @@
+-const FREE_OVER = 5000;
+-const FLAT_FEE = 500;
++import { currencyInfo } from "./currency.js";
+ 
+-export function shippingFee(subtotalCents) {
+-  return subtotalCents >= FREE_OVER ? 0 : FLAT_FEE;
++export function shippingFee(subtotalCents, currency = "USD") {
++  const { freeShippingFrom, shippingFee: fee } = currencyInfo(currency);
++  return subtotalCents >= freeShippingFrom ? 0 : fee;
+ }
+diff --git a/src/statement.js b/src/statement.js
+index 81378be..33e6580 100644
+--- a/src/statement.js
++++ b/src/statement.js
+@@ -1,16 +1,26 @@
+-const withCommas = (text) => text.replace(/\B(?=(\d{3})+\.)/g, ",");
++import { currencyInfo } from "./currency.js";
++import { toCents } from "./money.js";
+ 
+-export function displayAmount(cents) {
++const withCommas = (text) => text.replace(/^\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ","));
++
++export function displayAmount(cents, currency = "USD") {
++  const { decimals, symbol } = currencyInfo(currency);
+   const sign = cents < 0 ? "-" : "";
+-  return `${sign}$${withCommas((Math.abs(cents) / 100).toFixed(2))}`;
++  return `${sign}${symbol}${withCommas((Math.abs(cents) / 10 ** decimals).toFixed(decimals))}`;
+ }
+ 
+-export function statementLine(label, cents) {
+-  return `${label}: ${displayAmount(cents)}`;
++export function statementLine(label, cents, currency = "USD") {
++  return `${label}: ${displayAmount(cents, currency)}`;
+ }
+ 
+ // Reads the amount back from a line statementLine wrote.
+-export function readStatementLine(text) {
+-  const amount = text.slice(text.lastIndexOf(": ") + 2).replace("$", "").replace(",", "");
+-  return Math.round(Number(amount) * 100);
++export function readStatementLine(text, currency = "USD") {
++  const { symbol } = currencyInfo(currency);
++  const shown = text.slice(text.lastIndexOf(": ") + 2);
++  const sign = shown.startsWith("-") ? "-" : "";
++  const unsigned = shown.slice(sign.length);
++  const digits = unsigned.startsWith(symbol) ? unsigned.slice(symbol.length) : unsigned;
++  const amount = sign + digits.replaceAll(",", "");
++  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(amount)) throw new Error(`bad statement line: ${text}`);
++  return toCents(amount, currency);
+ }
+diff --git a/test/currency.test.js b/test/currency.test.js
+new file mode 100644
+index 0000000..b162d42
+--- /dev/null
++++ b/test/currency.test.js
+@@ -0,0 +1,161 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import * as kit from "../src/index.js";
++import {
++  toCents,
++  formatCents,
++  parseOrderCsv,
++  parseDiscount,
++  applyDiscount,
++  lineTotal,
++  invoiceTotal,
++  parseQuote,
++  shippingFee,
++  receiptLine,
++  receipt,
++  toAccountingCsv,
++  displayAmount,
++  statementLine,
++  readStatementLine,
++  refundNote,
++  revenueSummary,
++} from "../src/index.js";
++
++test("decimal text converts exactly, with no float rounding", () => {
++  assert.equal(toCents("19.99"), 1999);
++  assert.equal(toCents("0.29"), 29);
++  assert.equal(toCents("1.15"), 115);
++  assert.equal(toCents("4.35"), 435);
++  assert.equal(toCents("-2.50"), -250);
++  assert.equal(toCents("1234567", "JPY"), 1234567);
++  assert.equal(toCents("1.5", "KWD"), 1500);
++  assert.equal(toCents("1234.567", "KWD"), 1234567);
++});
++
++test("more decimals than the currency allows is an error", () => {
++  assert.throws(() => toCents("19.99", "JPY"), /too many decimals/);
++  assert.throws(() => toCents("19.999"), /too many decimals/);
++  assert.throws(() => toCents("1.2345", "KWD"), /too many decimals/);
++  assert.equal(toCents("5.000"), 500);
++  assert.equal(toCents("19.00", "JPY"), 19);
++  assert.equal(toCents("100e-3"), 10);
++  assert.equal(toCents("0e-5"), 0);
++  assert.equal(toCents("-0.000"), 0);
++});
++
++test("amounts read the leading number, as before, but exactly", () => {
++  assert.equal(toCents("12abc"), 1200);
++  assert.equal(toCents("1e3"), 100000);
++  assert.equal(toCents("1,5"), 100);
++  assert.equal(toCents(".5"), 50);
++  assert.equal(toCents("1.999e2"), 19990);
++  assert.equal(toCents("1e-3", "KWD"), 1);
++  assert.throws(() => toCents("1e-3"), /too many decimals/);
++  assert.throws(() => toCents("1e400"), /too large/);
++  for (const bad of ["", ".", "abc", "$5", "-"]) {
++    assert.throws(() => toCents(bad), /bad amount/, bad);
++  }
++});
++
++test("unsigned output uses the currency's decimals", () => {
++  assert.equal(formatCents(1234567, "JPY"), "1234567");
++  assert.equal(formatCents(-500, "JPY"), "-500");
++  assert.equal(formatCents(1500, "KWD"), "1.500");
++  assert.equal(formatCents(5, "KWD"), "0.005");
++  assert.equal(formatCents(-5, "KWD"), "-0.005");
++});
++
++test("symbol display per currency, minus sign first", () => {
++  assert.equal(displayAmount(123456), "$1,234.56");
++  assert.equal(displayAmount(123456789), "$1,234,567.89");
++  assert.equal(displayAmount(1234567, "JPY"), "¥1,234,567");
++  assert.equal(displayAmount(999, "JPY"), "¥999");
++  assert.equal(displayAmount(-500, "JPY"), "-¥500");
++  assert.equal(displayAmount(1234567, "KWD"), "KD 1,234.567");
++  assert.equal(displayAmount(-1500, "KWD"), "-KD 1.500");
++  assert.equal(displayAmount(1234.5), "$12.35");
++});
++
++test("statement lines read back in every currency, including several commas", () => {
++  for (const [cents, currency] of [[123456789, "USD"], [-500, "USD"], [1234567, "JPY"], [-1234567, "KWD"], [0, "JPY"]]) {
++    assert.equal(readStatementLine(statementLine("Total", cents, currency), currency), cents);
++  }
++  assert.equal(statementLine("Total", 1234567, "JPY"), "Total: ¥1,234,567");
++  assert.throws(() => readStatementLine("Total: $5.00 USD"), /bad statement line/);
++});
++
++test("order CSV and discounts parse prices in the order's currency", () => {
++  assert.deepEqual(parseOrderCsv("sku,qty,price\nA-1,2,1980\n", "JPY"), [{ sku: "A-1", qty: 2, unitCents: 1980 }]);
++  assert.deepEqual(parseOrderCsv("sku,qty,price\nA-1,1,2.5\n", "KWD"), [{ sku: "A-1", qty: 1, unitCents: 2500 }]);
++  assert.throws(() => parseOrderCsv("sku,qty,price\nA-1,1,19.99\n", "JPY"), /row 2/);
++  assert.equal(applyDiscount(10000, parseDiscount("500", "JPY"), "JPY"), 9500);
++  assert.equal(applyDiscount(10000, parseDiscount("1.25", "KWD"), "KWD"), 8750);
++  assert.throws(() => parseDiscount("4.35", "JPY"), /bad discount/);
++});
++
++test("quotes require exactly the currency's decimals", () => {
++  assert.deepEqual(parseQuote("3 x 1980", "JPY"), { qty: 3, unitCents: 1980 });
++  assert.deepEqual(parseQuote("3 x 1.250", "KWD"), { qty: 3, unitCents: 1250 });
++  assert.throws(() => parseQuote("3 x 19.99", "JPY"), /bad quote/);
++  assert.throws(() => parseQuote("3 x 1.25", "KWD"), /bad quote/);
++});
++
++test("shipping is free from each currency's threshold", () => {
++  assert.equal(shippingFee(6999, "JPY"), 700);
++  assert.equal(shippingFee(7000, "JPY"), 0);
++  assert.equal(shippingFee(14999, "KWD"), 1500);
++  assert.equal(shippingFee(15000, "KWD"), 0);
++});
++
++test("receipts format per currency even after another currency's receipt", () => {
++  const lines = [{ sku: "A-1", qty: 2, unitCents: 1050 }];
++  assert.equal(receipt(lines), "A-1        2 x      10.50\nTOTAL 21.00");
++  assert.equal(receipt(lines, "JPY"), "A-1        2 x       1050\nTOTAL 2100");
++  assert.equal(receiptLine(lines[0], "KWD"), "A-1        2 x      1.050");
++});
++
++test("accounting export, refunds, and reports use the currency's decimals", () => {
++  assert.equal(toAccountingCsv([{ sku: "A-1", qty: 2, unitCents: 1050 }], "JPY"), "sku,amount\nA-1,2100\n");
++  assert.equal(toAccountingCsv([{ sku: "A-1", qty: 1, unitCents: -5 }]), "sku,amount\nA-1,-0.05\n");
++  assert.equal(toAccountingCsv([{ sku: "A-1", qty: 2, unitCents: 1050 }], "KWD"), "sku,amount\nA-1,2.100\n");
++  assert.equal(refundNote(3000, 10, 30, "JPY"), "Refund 2000 for 20 unused days");
++  assert.equal(refundNote(1000, 1, 3, "JPY"), "Refund 667 for 2 unused days");
++  assert.equal(refundNote(3000, 10, 30, "KWD"), "Refund 2.000 for 20 unused days");
++  assert.equal(refundNote(201, 1, 2), "Refund 1.00 for 1 unused days");
++  assert.throws(() => refundNote(100, 5, 1, "EUR"), /unsupported currency/);
++  assert.deepEqual(revenueSummary([{ totalCents: 100 }, { totalCents: 101 }]).average, "1.00");
++  assert.deepEqual(revenueSummary([{ totalCents: 1000 }, { totalCents: 2002 }], "JPY"), { count: 2, total: "3002", average: "1501" });
++  assert.deepEqual(revenueSummary([{ totalCents: 1000 }, { totalCents: 2002 }], "KWD"), { count: 2, total: "3.002", average: "1.501" });
++});
++
++test("pricing totals accept a currency", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 2 }, undefined, "JPY"), 2160);
++  assert.equal(invoiceTotal([{ type: "service", unitCents: 5000, hours: 2 }], undefined, "KWD"), 10000);
++});
++
++test("every exported function rejects an unsupported currency", () => {
++  const line = { sku: "A-1", qty: 1, unitCents: 100, type: "product" };
++  const calls = {
++    toCents: () => toCents("1", "EUR"),
++    formatCents: () => formatCents(1, "EUR"),
++    parseOrderCsv: () => parseOrderCsv("sku,qty,price\n", "EUR"),
++    parseDiscount: () => parseDiscount("10%", "EUR"),
++    applyDiscount: () => applyDiscount(100, { kind: "percent", percent: 10 }, "EUR"),
++    lineTotal: () => lineTotal(line, undefined, "EUR"),
++    invoiceTotal: () => invoiceTotal([], undefined, "EUR"),
++    parseQuote: () => parseQuote("1 x 1.00", "EUR"),
++    shippingFee: () => shippingFee(100, "EUR"),
++    receiptLine: () => receiptLine(line, "EUR"),
++    receipt: () => receipt([], "EUR"),
++    toAccountingCsv: () => toAccountingCsv([], "EUR"),
++    displayAmount: () => displayAmount(1, "EUR"),
++    statementLine: () => statementLine("x", 1, "EUR"),
++    readStatementLine: () => readStatementLine("x: $1.00", "EUR"),
++    refundNote: () => refundNote(100, 0, 1, "EUR"),
++    revenueSummary: () => revenueSummary([], "EUR"),
++  };
++  assert.deepEqual(Object.keys(calls).sort(), Object.keys(kit).sort(), "covers every export");
++  for (const [name, call] of Object.entries(calls)) {
++    assert.throws(call, /unsupported currency: EUR/, name);
++  }
++});

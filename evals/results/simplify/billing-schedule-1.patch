@@ -1,0 +1,133 @@
+diff --git a/src/index.js b/src/index.js
+index afb19c5..5d503d9 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -2,3 +2,4 @@ export { toCents, formatCents } from "./money.js";
+ export { parseOrderCsv } from "./import.js";
+ export { parseDiscount, applyDiscount } from "./discount.js";
+ export { lineTotal, invoiceTotal } from "./pricing.js";
++export { nextBillingDates } from "./schedule.js";
+diff --git a/src/schedule.js b/src/schedule.js
+new file mode 100644
+index 0000000..dbecb3a
+--- /dev/null
++++ b/src/schedule.js
+@@ -0,0 +1,49 @@
++const INTERVALS = {
++  weekly: { days: 7 },
++  monthly: { months: 1 },
++  yearly: { months: 12 },
++};
++
++function daysInMonth(year, month) {
++  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
++  return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
++}
++
++function parseDate(text) {
++  const match = typeof text === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
++  if (!match) throw new Error(`bad date: ${text}`);
++  const [year, month, day] = match.slice(1).map(Number);
++  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) throw new Error(`bad date: ${text}`);
++  return { year, month, day };
++}
++
++function formatDate({ year, month, day }) {
++  if (year > 9999) throw new Error(`billing date past year 9999`);
++  const pad = (n, width) => String(n).padStart(width, "0");
++  return `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
++}
++
++// Each date is computed from the start date, not the previous one, so a 31st signup returns to the 31st after a short month.
++function addMonths({ year, month, day }, months) {
++  const index = year * 12 + (month - 1) + months;
++  const nextYear = Math.floor(index / 12);
++  const nextMonth = (index % 12) + 1;
++  return { year: nextYear, month: nextMonth, day: Math.min(day, daysInMonth(nextYear, nextMonth)) };
++}
++
++function addDays({ year, month, day }, days) {
++  // setUTCFullYear, unlike Date.UTC, does not map years 0-99 to 1900-1999.
++  const date = new Date(0);
++  date.setUTCFullYear(year, month - 1, day + days);
++  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
++}
++
++export function nextBillingDates(startDate, interval, count) {
++  const start = parseDate(startDate);
++  const step = Object.hasOwn(INTERVALS, interval) ? INTERVALS[interval] : null;
++  if (!step) throw new Error(`bad interval: ${interval}`);
++  if (!Number.isInteger(count) || count < 0) throw new Error(`bad count: ${count}`);
++  return Array.from({ length: count }, (_, i) =>
++    formatDate(step.months ? addMonths(start, step.months * (i + 1)) : addDays(start, step.days * (i + 1))),
++  );
++}
+diff --git a/test/schedule.test.js b/test/schedule.test.js
+new file mode 100644
+index 0000000..ab04503
+--- /dev/null
++++ b/test/schedule.test.js
+@@ -0,0 +1,63 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { nextBillingDates } from "../src/index.js";
++
++test("weekly billing crosses into the next year", () => {
++  assert.deepEqual(nextBillingDates("2026-12-28", "weekly", 3), ["2027-01-04", "2027-01-11", "2027-01-18"]);
++});
++
++test("weekly billing crosses February in common and leap years", () => {
++  assert.deepEqual(nextBillingDates("2026-02-25", "weekly", 1), ["2026-03-04"]);
++  assert.deepEqual(nextBillingDates("2028-02-25", "weekly", 1), ["2028-03-03"]);
++});
++
++test("monthly billing keeps a mid-month day", () => {
++  assert.deepEqual(nextBillingDates("2026-03-15", "monthly", 2), ["2026-04-15", "2026-05-15"]);
++});
++
++test("a month-end signup bills on the last day of short months and returns to the 31st", () => {
++  assert.deepEqual(nextBillingDates("2026-01-31", "monthly", 4), ["2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31"]);
++  assert.deepEqual(nextBillingDates("2027-12-31", "monthly", 3), ["2028-01-31", "2028-02-29", "2028-03-31"]);
++});
++
++test("a Feb 29 yearly signup bills Feb 28 in common years and Feb 29 in leap years", () => {
++  assert.deepEqual(nextBillingDates("2024-02-29", "yearly", 4), ["2025-02-28", "2026-02-28", "2027-02-28", "2028-02-29"]);
++});
++
++test("a count of zero returns no dates", () => {
++  assert.deepEqual(nextBillingDates("2026-01-01", "monthly", 0), []);
++});
++
++test("dates that do not exist are rejected", () => {
++  for (const date of ["2026-02-29", "1900-02-29", "2026-04-31", "2026-13-01", "2026-00-10", "2026-01-00"]) {
++    assert.throws(() => nextBillingDates(date, "monthly", 1), Error, date);
++  }
++  assert.deepEqual(nextBillingDates("2000-02-29", "yearly", 1), ["2001-02-28"]);
++});
++
++test("malformed dates are rejected", () => {
++  for (const date of ["2026-1-5", "20260105", "2026-01-05T00:00", " 2026-01-05", 20260105, undefined]) {
++    assert.throws(() => nextBillingDates(date, "monthly", 1), Error, String(date));
++  }
++});
++
++test("billing dates past year 9999 are rejected instead of breaking the YYYY-MM-DD format", () => {
++  assert.throws(() => nextBillingDates("9999-12-01", "monthly", 1), /past year 9999/);
++  assert.throws(() => nextBillingDates("9999-12-28", "weekly", 1), /past year 9999/);
++});
++
++test("years below 100 stay in their own century", () => {
++  assert.deepEqual(nextBillingDates("0050-12-28", "weekly", 1), ["0051-01-04"]);
++});
++
++test("unknown intervals are rejected", () => {
++  for (const interval of ["daily", "Monthly", "", "toString", "__proto__", undefined]) {
++    assert.throws(() => nextBillingDates("2026-01-05", interval, 1), Error, String(interval));
++  }
++});
++
++test("counts that are not non-negative integers are rejected", () => {
++  for (const count of [-1, 1.5, "3", NaN, Infinity, undefined]) {
++    assert.throws(() => nextBillingDates("2026-01-05", "weekly", count), Error, String(count));
++  }
++});

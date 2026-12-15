@@ -1,0 +1,182 @@
+diff --git a/src/pricing.js b/src/pricing.js
+index d599c5a..15491bd 100644
+--- a/src/pricing.js
++++ b/src/pricing.js
+@@ -1,49 +1,65 @@
++const TAX_RATE = 0.08;
++
++const BULK_QTY = 10;
++const BULK_RATE = 0.05;
++
++const ANNUAL_MONTHS = 12;
++const ANNUAL_RATE = 0.15;
++
++const TIER_RATES = new Map([
++  ["gold", 0.1],
++  ["silver", 0.05],
++]);
++
++function tierRate(tier) {
++  return TIER_RATES.get(tier) ?? 0;
++}
++
++// Short subscriptions give a tier discount only to these tiers; silver pays full price.
++const SUBSCRIPTION_DISCOUNT_TIERS = new Set(["gold"]);
++
++// Discounts apply in list order, each rounded to whole cents before the next.
++// A zero rate is skipped, not applied: Infinity - round(Infinity * 0) is NaN, and -0 would become 0.
++const LINE_TYPES = new Map([
++  [
++    "product",
++    {
++      units: (line) => line.qty,
++      discounts: (line, tier) => [tierRate(tier), line.qty >= BULK_QTY ? BULK_RATE : 0],
++      taxed: true,
++    },
++  ],
++  [
++    "service",
++    {
++      units: (line) => line.hours,
++      discounts: (line, tier) => [tierRate(tier)],
++      taxed: false,
++    },
++  ],
++  [
++    "subscription",
++    {
++      units: (line) => line.months,
++      discounts: (line, tier) => [
++        line.months >= ANNUAL_MONTHS ? ANNUAL_RATE : SUBSCRIPTION_DISCOUNT_TIERS.has(tier) ? tierRate(tier) : 0,
++      ],
++      taxed: true,
++    },
++  ],
++]);
++
+ export function lineTotal(line, customer) {
+-  let total = 0;
+-  if (line.type === "product") {
+-    if (customer && customer.tier === "gold") {
+-      total = line.unitCents * line.qty;
+-      total = total - Math.round(total * 0.1);
+-      if (line.qty >= 10) {
+-        total = total - Math.round(total * 0.05);
+-      }
+-    } else if (customer && customer.tier === "silver") {
+-      total = line.unitCents * line.qty;
+-      total = total - Math.round(total * 0.05);
+-      if (line.qty >= 10) {
+-        total = total - Math.round(total * 0.05);
+-      }
+-    } else {
+-      total = line.unitCents * line.qty;
+-      if (line.qty >= 10) {
+-        total = total - Math.round(total * 0.05);
+-      }
+-    }
+-    if (line.taxable !== false) {
+-      total = total + Math.round(total * 0.08);
+-    }
+-  } else if (line.type === "service") {
+-    if (customer && customer.tier === "gold") {
+-      total = line.unitCents * line.hours;
+-      total = total - Math.round(total * 0.1);
+-    } else if (customer && customer.tier === "silver") {
+-      total = line.unitCents * line.hours;
+-      total = total - Math.round(total * 0.05);
+-    } else {
+-      total = line.unitCents * line.hours;
+-    }
+-  } else if (line.type === "subscription") {
+-    total = line.unitCents * line.months;
+-    if (line.months >= 12) {
+-      total = total - Math.round(total * 0.15);
+-    } else if (customer && customer.tier === "gold") {
+-      total = total - Math.round(total * 0.1);
+-    }
+-    if (line.taxable !== false) {
+-      total = total + Math.round(total * 0.08);
+-    }
+-  } else {
+-    throw new Error("unknown line type: " + line.type);
++  const rules = LINE_TYPES.get(line.type);
++  if (!rules) throw new Error("unknown line type: " + line.type);
++  const tier = customer ? customer.tier : undefined;
++
++  let total = line.unitCents * rules.units(line);
++  for (const rate of rules.discounts(line, tier)) {
++    if (rate) total -= Math.round(total * rate);
++  }
++  if (rules.taxed && line.taxable !== false) {
++    total += Math.round(total * TAX_RATE);
+   }
+   return total;
+ }
+diff --git a/test/pricing.test.js b/test/pricing.test.js
+index e421a14..7b9d51f 100644
+--- a/test/pricing.test.js
++++ b/test/pricing.test.js
+@@ -2,12 +2,61 @@ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import { lineTotal, invoiceTotal } from "../src/index.js";
+ 
++const gold = { tier: "gold" };
++const silver = { tier: "silver" };
++
+ test("a plain product line is taxed", () => {
+   assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 2 }), 2160);
+ });
+ 
+ test("gold customers get ten percent off products", () => {
+-  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 1, taxable: false }, { tier: "gold" }), 900);
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 1, taxable: false }, gold), 900);
++});
++
++test("silver customers get five percent off products", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 1, taxable: false }, silver), 950);
++});
++
++test("a customer without a known tier pays list price", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 1, taxable: false }, {}), 1000);
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 1, taxable: false }, { tier: "bronze" }), 1000);
++});
++
++test("ten or more units take a further five percent after the tier discount", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 10, taxable: false }), 9500);
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 10, taxable: false }, gold), 8550);
++  assert.equal(lineTotal({ type: "product", unitCents: 1000, qty: 10 }, silver), 9747);
++});
++
++test("each discount and the tax round to whole cents in turn", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: 333, qty: 1 }, gold), 324);
++});
++
++test("services get the tier discount and are never taxed", () => {
++  assert.equal(lineTotal({ type: "service", unitCents: 5000, hours: 2 }), 10000);
++  assert.equal(lineTotal({ type: "service", unitCents: 5000, hours: 2, taxable: true }, silver), 9500);
++  assert.equal(lineTotal({ type: "service", unitCents: 5000, hours: 2 }, gold), 9000);
++});
++
++test("a year or more of subscription takes fifteen percent instead of any tier discount", () => {
++  assert.equal(lineTotal({ type: "subscription", unitCents: 1000, months: 12 }), 11016);
++  assert.equal(lineTotal({ type: "subscription", unitCents: 1000, months: 12, taxable: false }, gold), 10200);
++});
++
++test("shorter subscriptions give gold ten percent and silver nothing", () => {
++  assert.equal(lineTotal({ type: "subscription", unitCents: 1000, months: 3, taxable: false }, gold), 2700);
++  assert.equal(lineTotal({ type: "subscription", unitCents: 1000, months: 3, taxable: false }, silver), 3000);
++  assert.equal(lineTotal({ type: "subscription", unitCents: 1000, months: 3 }), 3240);
++});
++
++test("a missing discount leaves the amount untouched rather than taking zero off", () => {
++  assert.equal(lineTotal({ type: "product", unitCents: Infinity, qty: 1, taxable: false }), Infinity);
++  assert.ok(Object.is(lineTotal({ type: "service", unitCents: -0, hours: 1 }), -0));
++});
++
++test("an unknown line type is rejected", () => {
++  assert.throws(() => lineTotal({ type: "rental", unitCents: 1000 }), /unknown line type: rental/);
++  assert.throws(() => lineTotal({ type: "toString", unitCents: 1000 }), /unknown line type: toString/);
+ });
+ 
+ test("invoice sums its lines", () => {
