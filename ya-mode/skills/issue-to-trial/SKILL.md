@@ -1,29 +1,23 @@
 ---
 name: issue-to-trial
-description: "Take an issue from a one-line request through an agreed spec to a build installed on the user's own machine, prove it there with scripts, and ask the user to try it last. Use for /issue-to-trial, 'work on the open issues', 'flesh out this issue', or a feature or bug fix that ends with replacing an app, plugin, or tool the user already runs."
+description: "Take an issue from a one-line request to a build the user tries on their own machine: agree on the spec, build, install, verify with scripts, then ask for a trial. Use for /issue-to-trial, 'work on the open issues', 'flesh out this issue', or a feature or bug fix that ends with replacing an app, plugin, or tool the user already runs."
 ---
 
 # Issue to trial
 
 Script every check a script can make. The user does only what you cannot do and decides only what is theirs to decide.
 
-Build the change with the **Feature** or **Bug fix** playbook of [ya-mode](../ya-mode/SKILL.md). This skill adds the steps before and after it. Read the project's notes first for its repositories, install method, and release rules.
+Read the project's notes first for its repositories, install method, and release rules. Work on one issue per session.
 
-## 1. Pick up the issue
+## 1. Agree on the spec
+
+An issue can be one line that names a solution and not the problem. Write no product code until the need is clear.
 
 1. Before you file an issue, search the open and closed ones. If one already covers the request, name it and file nothing.
-2. Work on one issue per session. Send a second issue you find to its own session.
-3. Find the repository that holds the code to change. It can differ from the one that holds the issue.
-4. Do the work that needs no answer from the user, such as reading the code and reproducing a bug. Write no product code before the user agrees to the spec.
-
-## 2. Agree on the spec
-
-An issue can be one line that names a solution and not the problem. Before you build, interview the user until the need is clear.
-
-1. Look up what the code, the docs, and the issue history can answer. Ask the user only about intent and preference.
-2. Ask about the problem first, then the open decisions. If the requested solution does not fit the problem, say so and offer another.
-3. Ask one question at a time, with options and a recommended answer. Stop when no open decision would change what you build. If the issue is already clear, ask nothing.
-4. Suggest the issue text in the user's language, short enough to fit on one screen:
+2. Look up what the code, the docs, and the issue history can answer. Ask the user only about intent and preference.
+3. Ask about the problem first, then the open decisions. If the requested solution does not fit the problem, say so and offer another.
+4. Ask one question at a time, with options and a recommended answer. Stop when no open decision would change what you build. If the issue is already clear, ask nothing.
+5. Suggest the issue text in the user's language, short enough to fit on one screen. Update the issue only after the user agrees, and keep their original words at the top.
 
 ```markdown
 ## Problem
@@ -38,44 +32,43 @@ What the user does and sees, with one example.
 
 Add a section only when the issue needs it: steps to reproduce for a bug, rules and exceptions, out of scope, or open questions. Describe what the user sees, not how the code does it, and use real numbers.
 
-Update the issue only after the user agrees, and keep their original words at the top.
+## 2. Build
 
-## 3. Build
+Follow the **Feature** or **Bug fix** playbook of [ya-mode](../ya-mode/SKILL.md), through **Gates** and **Review**. In addition:
 
-1. Put new behavior behind a setting that is off by default. With the setting off, nothing changes. A bug fix gets no setting.
-2. Write a test for each scriptable acceptance criterion. Besides those and the tests ya-mode requires, cover each boundary value of the setting, the modes the feature does not apply to, the existing features it runs beside, and any way it could lose or alter the user's data.
-3. When an existing test fails, run it on the unchanged version. Report a failure that was already there.
-4. If you cannot push to the code's repository, save the change as a patch in the project's shared files and record the version it applies to.
+- Put a new feature behind a setting that is off by default. With the setting off, nothing changes. A bug fix gets no setting.
+- Test each acceptance criterion a script can check, the existing features the change runs beside, and any way it could lose the user's data.
+- When an existing test fails, run it on the unchanged version, and report a failure that was already there.
+- If you cannot push to the code's repository, save a patch in the project's shared files and record the version it applies to.
 
-## 4. Install
+## 3. Install
 
-Install only after **Gates** and **Review** in ya-mode pass.
+Start only after **Gates** and **Review** pass. Let one session at a time install on a machine.
 
-1. Read the version that is installed now. Do not trust notes, because an update can replace a custom build. If it is not the version you expected, stop and ask.
-2. Let one session at a time install on a machine. Build on the custom build installed there, so that earlier features stay.
-3. Back up the app, settings, user data, and any other file the install touches to a new folder. Check that the backup restores. Leave older backups and sources alone.
-4. Get the user's consent before you replace the installed version. A request to install it is consent.
-5. Keep the user's settings. If the install fails, restore the backup and report it.
-6. Stop and hand over when a step needs an admin password, a logout, or a system permission.
+1. Read the version installed now, because an update can replace a custom build. If it is not the one you expected, stop and ask.
+2. Build on the custom build installed there, so that earlier features stay.
+3. Back up the app, settings, and user data to a new folder, and check that the backup restores. Leave older backups alone.
+4. Get the user's consent, then install and keep their settings. A request to install is consent. If the install fails, restore the backup and report it.
 
-## 5. Verify the installed build
+Hand over to the user when a step needs an admin password, a logout, or a system permission.
 
-1. Write one command that runs every check and prints pass or fail for each.
-2. Drive the installed build, not the build output. Check the new feature and the features it runs beside.
-3. Use a separate profile, so that the run never writes to the user's settings or data.
-4. Script the checks that take over the screen or keyboard too. Get consent before every run of them. On an error, stop and restore the settings.
+## 4. Verify
 
-## 6. Ask the user to try it
+Write one command that drives the installed build and prints pass or fail for each check. Use a separate profile, so that it never writes to the user's settings or data.
 
-Ask only after every script the user allowed passes. Report:
+Script the checks that take over the screen or keyboard too, but get consent before every run of them. On an error, stop and restore the settings.
 
-- What changed, and the current value of each setting.
+## 5. Trial
+
+Ask the user to try it only after every script they allowed passes. Report:
+
+- What changed, and the current settings.
 - The test results, and what you did not verify.
 - Where the backup is, and how to restore it.
-- A short list to try: the (trial) criteria and anything else a script cannot judge, such as whether a delay feels right.
+- A short list to try, with only what a script cannot judge.
 
-## 7. Close out
+## 6. Close out
 
 1. When the user is satisfied, close the issue. Then ask whether to send the change upstream, and track that apart from the issue.
-2. Show the user the upstream PR text before anyone sends it. If you cannot write to upstream, the user sends it.
+2. Show the user the upstream PR text before it is sent. If you cannot write to upstream, the user sends it.
 3. Record the decisions, the installed version, and the file locations in the project's notes.
