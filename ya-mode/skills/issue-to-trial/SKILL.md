@@ -37,6 +37,7 @@ Then suggest the issue text in the user's language. Tell the user which sections
 
 Write each line so that two readers would build the same thing:
 
+- Keep only the key points. The issue should fit on one screen.
 - State what the user sees, not how the code does it.
 - Give one condition and one result per rule, with real numbers, keys, and names. Replace words such as "fast" or "sometimes" with a value.
 - Give an example with actual input and output.
