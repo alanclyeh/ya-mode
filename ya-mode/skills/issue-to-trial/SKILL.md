@@ -18,58 +18,27 @@ Build the change with the **Feature** or **Bug fix** playbook of [ya-mode](../ya
 
 ## 2. Agree on the spec
 
-An issue can be one line that names a solution and not the problem. Interview the user until you both understand the need the same way.
+An issue can be one line that names a solution and not the problem. Before you build, interview the user until the need is clear.
 
-1. Answer from the code, the docs, the issue history, and the project's notes first. Ask the user only for what those cannot tell you: intent, preference, and priority.
-2. Start with the problem: what the user was doing, what went wrong or was slow, and what they do today instead. If the requested solution does not fit that problem, say so and offer another.
-3. Then walk the open decisions, each one before those that depend on it: when it triggers, what the user sees, what it must not change, edge cases, conflicts with existing features, defaults, and what is out of scope.
-4. Ask one question at a time. Give two to four options, recommend one, and say why. Wait for the answer, and let it choose the next question. When an answer is vague or contradicts an earlier one, ask again with a concrete example.
-5. Settle a question by a quick experiment when one can answer it, per the **Prototype** playbook.
-6. Stop when no open decision would change what you build. If the issue is already that clear, ask nothing.
-
-Then suggest the issue text in the user's language. Tell the user which sections this issue needs and why:
-
-- Every issue: Problem, Desired behavior, Acceptance criteria.
-- A bug: add Steps to reproduce, with the version, what happens now, and what should happen.
-- A feature with conditions or settings: add Rules and edge cases, and Out of scope.
-- Any choice made in the interview: add Decisions.
-- A question the user put off: add Open questions, and say what it blocks.
-
-Write each line so that two readers would build the same thing:
-
-- Keep only the key points. The issue should fit on one screen.
-- State what the user sees, not how the code does it.
-- Give one condition and one result per rule, with real numbers, keys, and names. Replace words such as "fast" or "sometimes" with a value.
-- Give an example with actual input and output.
-- Write each acceptance criterion so that it can fail.
+1. Look up what the code, the docs, and the issue history can answer. Ask the user only about intent and preference.
+2. Ask about the problem first, then the open decisions. If the requested solution does not fit the problem, say so and offer another.
+3. Ask one question at a time, with options and a recommended answer. Stop when no open decision would change what you build. If the issue is already clear, ask nothing.
+4. Suggest the issue text in the user's language, short enough to fit on one screen:
 
 ```markdown
 ## Problem
-Who hits it, when, and what it costs them.
+Who gets stuck, and when.
 
 ## Desired behavior
-What the user does and what happens, with one concrete example.
-
-## Steps to reproduce
-1. <step>, on <version>. Now: <result>. Expected: <result>.
-
-## Rules and edge cases
-- When <condition>, <result>.
-
-## Out of scope
-- What this issue does not do.
+What the user does and sees, with one example.
 
 ## Acceptance criteria
-- [ ] A result a script can check. Mark one that needs a human trial with (trial).
-
-## Decisions
-- <decision>: <reason>. Mark one you assumed with (assumed).
-
-## Open questions
-- <question>. Blocks: <what>.
+- [ ] A result that can pass or fail. Mark one only a person can judge with (trial).
 ```
 
-Show the full text and a suggested title. Update the issue only after the user agrees, and keep their original words at the top as a quote. If a later answer changes the spec, update the issue before the code. Split an issue that holds two independent needs.
+Add a section only when the issue needs it: steps to reproduce for a bug, rules and exceptions, out of scope, or open questions. Describe what the user sees, not how the code does it, and use real numbers.
+
+Update the issue only after the user agrees, and keep their original words at the top.
 
 ## 3. Build
 
