@@ -27,7 +27,20 @@ An issue can be one line that names a solution and not the problem. Interview th
 5. Settle a question by a quick experiment when one can answer it, per the **Prototype** playbook.
 6. Stop when no open decision would change what you build. If the issue is already that clear, ask nothing.
 
-Then suggest the issue text in the user's language, and leave out a section that has nothing to say:
+Then suggest the issue text in the user's language. Tell the user which sections this issue needs and why:
+
+- Every issue: Problem, Desired behavior, Acceptance criteria.
+- A bug: add Steps to reproduce, with the version, what happens now, and what should happen.
+- A feature with conditions or settings: add Rules and edge cases, and Out of scope.
+- Any choice made in the interview: add Decisions.
+- A question the user put off: add Open questions, and say what it blocks.
+
+Write each line so that two readers would build the same thing:
+
+- State what the user sees, not how the code does it.
+- Give one condition and one result per rule, with real numbers, keys, and names. Replace words such as "fast" or "sometimes" with a value.
+- Give an example with actual input and output.
+- Write each acceptance criterion so that it can fail.
 
 ```markdown
 ## Problem
@@ -35,6 +48,9 @@ Who hits it, when, and what it costs them.
 
 ## Desired behavior
 What the user does and what happens, with one concrete example.
+
+## Steps to reproduce
+1. <step>, on <version>. Now: <result>. Expected: <result>.
 
 ## Rules and edge cases
 - When <condition>, <result>.
@@ -47,6 +63,9 @@ What the user does and what happens, with one concrete example.
 
 ## Decisions
 - <decision>: <reason>. Mark one you assumed with (assumed).
+
+## Open questions
+- <question>. Blocks: <what>.
 ```
 
 Show the full text and a suggested title. Update the issue only after the user agrees, and keep their original words at the top as a quote. If a later answer changes the spec, update the issue before the code. Split an issue that holds two independent needs.
