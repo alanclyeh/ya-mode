@@ -1,0 +1,57 @@
+---
+name: issue-to-trial
+description: "Take an issue from triage to a build installed on the user's own machine, prove it there with scripts, and ask the user to try it last. Use for /issue-to-trial, 'work on the open issues', or a feature or bug fix that ends with replacing an app, plugin, or tool the user already runs."
+---
+
+# Issue to trial
+
+Script every check a script can make. The user does only what you cannot do and decides only what is theirs to decide.
+
+Build the change with the **Feature** or **Bug fix** playbook of [ya-mode](../ya-mode/SKILL.md). This skill adds the steps before and after it. Read the project's notes first for its repositories, install method, and release rules.
+
+## 1. Pick up the issue
+
+1. Before you file an issue, search the open and closed ones. If one already covers the request, name it and file nothing.
+2. Work on one issue per session. Send a second issue you find to its own session.
+3. Find the repository that holds the code to change. It can differ from the one that holds the issue.
+4. Start on what you can. Ask one question at a time, with a recommended option.
+
+## 2. Build
+
+1. Put new behavior behind a setting that is off by default. With the setting off, nothing changes. A bug fix gets no setting.
+2. Besides the tests ya-mode requires, cover each boundary value of the setting, the modes the feature does not apply to, the existing features it runs beside, and any way it could lose or alter the user's data.
+3. When an existing test fails, run it on the unchanged version. Report a failure that was already there.
+4. If you cannot push to the code's repository, save the change as a patch in the project's shared files and record the version it applies to.
+
+## 3. Install
+
+Install only after **Gates** and **Review** in ya-mode pass.
+
+1. Read the version that is installed now. Do not trust notes, because an update can replace a custom build. If it is not the version you expected, stop and ask.
+2. Let one session at a time install on a machine. Build on the custom build installed there, so that earlier features stay.
+3. Back up the app, settings, user data, and any other file the install touches to a new folder. Check that the backup restores. Leave older backups and sources alone.
+4. Get the user's consent before you replace the installed version. A request to install it is consent.
+5. Keep the user's settings. If the install fails, restore the backup and report it.
+6. Stop and hand over when a step needs an admin password, a logout, or a system permission.
+
+## 4. Verify the installed build
+
+1. Write one command that runs every check and prints pass or fail for each.
+2. Drive the installed build, not the build output. Check the new feature and the features it runs beside.
+3. Use a separate profile, so that the run never writes to the user's settings or data.
+4. Script the checks that take over the screen or keyboard too. Get consent before every run of them. On an error, stop and restore the settings.
+
+## 5. Ask the user to try it
+
+Ask only after every script the user allowed passes. Report:
+
+- What changed, and the current value of each setting.
+- The test results, and what you did not verify.
+- Where the backup is, and how to restore it.
+- A short list to try, with only what a script cannot judge, such as whether a delay feels right.
+
+## 6. Close out
+
+1. When the user is satisfied, close the issue. Then ask whether to send the change upstream, and track that apart from the issue.
+2. Show the user the upstream PR text before anyone sends it. If you cannot write to upstream, the user sends it.
+3. Record the decisions, the installed version, and the file locations in the project's notes.
