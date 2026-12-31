@@ -28,5 +28,6 @@ sh evals/run.sh <label> ya-mode [runs] [task...]   # real agent runs, costs mone
 - Never put hints about the measurement into the eval fixture, an overlay, or a prompt: the candidate must not see it.
 - Changing `evals/fixture/` invalidates existing baselines, so task-specific code goes in the task's `overlay/`.
 - When the "Code flow" section of `ya-mode/skills/ya-mode/SKILL.md` changes, redraw `docs/code-flow.md` and bump the plugin version and the image file names.
+- Bump the plugin version in any PR that changes `ya-mode/`, with the `docs/code-flow` file names. `claude plugin update` skips an install whose version did not change.
 - Keep `LICENSE*`/`NOTICE*` with the code they cover.
 - Changes land via a branch and a pull request, not direct commits to `main`.

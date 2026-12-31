@@ -1,12 +1,12 @@
 # ya-mode Code flow
 
-Version: 0.1.0, matching the `ya` plugin version in `ya-mode/.claude-plugin/plugin.json`. Drawn from commit `d9f8424`.
+Version: 0.2.0, matching the `ya` plugin version in `ya-mode/.claude-plugin/plugin.json`. Drawn from commit `d9f8424`.
 
 Source: `ya-mode/skills/ya-mode/SKILL.md`, section "Code flow". Feature, Bug fix, Refactoring, and Perf issue run these steps.
 
-Image files: [code-flow-v0.1.0.svg](code-flow-v0.1.0.svg), [code-flow-v0.1.0.png](code-flow-v0.1.0.png). Bump the version in the file names and here when the flow changes.
+Image files: [code-flow-v0.2.0.svg](code-flow-v0.2.0.svg), [code-flow-v0.2.0.png](code-flow-v0.2.0.png). Bump the version in the file names and here when the flow changes.
 
-![ya-mode Code flow v0.1.0](code-flow-v0.1.0.svg)
+![ya-mode Code flow v0.2.0](code-flow-v0.2.0.svg)
 
 The same flow as a Mermaid diagram:
 
