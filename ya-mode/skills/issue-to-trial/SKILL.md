@@ -36,6 +36,7 @@ Add a section only when the issue needs it: steps to reproduce for a bug, rules 
 
 Follow the **Feature** or **Bug fix** playbook of [ya-mode](../ya-mode/SKILL.md), through **Gates** and **Review**. In addition:
 
+- Read the version installed on the user's machine first, because an update can replace a custom build. If it is not the one you expected, stop and ask. Build on the custom build installed there, so that earlier features stay.
 - Put a new feature behind a setting that is off by default. With the setting off, nothing changes. A bug fix gets no setting.
 - Test each acceptance criterion a script can check, the existing features the change runs beside, and any way it could lose the user's data.
 - When an existing test fails, run it on the unchanged version, and report a failure that was already there.
@@ -45,10 +46,9 @@ Follow the **Feature** or **Bug fix** playbook of [ya-mode](../ya-mode/SKILL.md)
 
 Start only after **Gates** and **Review** pass. Let one session at a time install on a machine.
 
-1. Read the version installed now, because an update can replace a custom build. If it is not the one you expected, stop and ask.
-2. Build on the custom build installed there, so that earlier features stay.
-3. Back up the app, settings, and user data to a new folder, and check that the backup restores. Leave older backups alone.
-4. Get the user's consent, then install and keep their settings. A request to install is consent. If the install fails, restore the backup and report it.
+1. Check that the installed version is still the one you built on. If it changed, stop and ask.
+2. Back up the app, settings, and user data to a new folder, and check that the backup restores. Leave older backups alone.
+3. Get the user's consent, then install and keep their settings. A request to install is consent. If the install fails, restore the backup and report it.
 
 Hand over to the user when a step needs an admin password, a logout, or a system permission.
 
